@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ころころビー玉ランド</title>
+<meta name="description" content="木の土台にスロープやじょうご、ばねを組んでビー玉を転がす、子ども向けのコース作りゲーム。ステージごとのミッションつき。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<style>
+/* Layout: a toy workbench. The wooden board is the hero; the parts tray and the mission card sit beside it (below it on phones). */
+:root {
+  --sky: #dff1fb;
+  --sky-2: #f3fbff;
+  --ink: #2d2a4a;
+  --ink-dim: #6b6890;
+  --wood: #e9bd7d;
+  --wood-dark: #b07a3c;
+  --red: #ff5a5f;
+  --yellow: #ffc531;
+  --green: #29c48a;
+  --blue: #3aa0ff;
+  --card: #ffffff;
+  --font-pop: "Mochiy Pop One", "Hiragino Maru Gothic ProN", "Yu Gothic", sans-serif;
+  --font-body: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic", sans-serif;
+  color-scheme: light;
+}
+html { box-sizing: border-box; background: var(--sky); }
+*, *::before, *::after { box-sizing: inherit; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 1px 1px, rgba(58, 160, 255, .12) 1.5px, transparent 2px) 0 0 / 22px 22px,
+    linear-gradient(180deg, var(--sky-2), var(--sky));
+  color: var(--ink);
+  font-family: var(--font-body);
+  -webkit-tap-highlight-color: transparent;
+}
+.wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding-block: 12px 28px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 960px) { .wrap { grid-template-columns: minmax(0, 1fr) 330px; align-items: start; } }
+header.top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+h1 { margin: 0; font-family: var(--font-pop); font-weight: 400; font-size: clamp(1.4rem, 4.5vw, 2rem); color: var(--ink); letter-spacing: .02em; }
+h1 span { color: var(--red); }
+.tools { display: flex; gap: 8px; }
+.chip {
+  font: inherit; font-weight: 800; font-size: .85rem;
+  color: var(--ink); background: var(--card);
+  border: 2px solid var(--ink); border-radius: 999px;
+  padding: 5px 12px; cursor: pointer;
+  box-shadow: 0 3px 0 var(--ink);
+}
+.chip:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.chip:focus-visible, .btn:focus-visible, .part:focus-visible, .stage-card:focus-visible { outline: 3px dashed var(--blue); outline-offset: 3px; }
+
+.boardwrap { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.stagehead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.stagehead .no { font-family: var(--font-pop); color: #fff; background: var(--red); border-radius: 10px; padding: 2px 10px; font-size: .9rem; }
+.stagehead h2 { margin: 0; font-family: var(--font-pop); font-weight: 400; font-size: 1.25rem; }
+canvas#board { width: 100%; height: auto; display: block; touch-action: manipulation; cursor: pointer; border-radius: 14px; }
+.go {
+  font: inherit; font-family: var(--font-pop); font-size: 1.3rem;
+  color: #fff; background: var(--red);
+  border: 3px solid var(--ink); border-radius: 18px;
+  padding: 10px 18px; cursor: pointer;
+  box-shadow: 0 5px 0 var(--ink);
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.go:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+.controls { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; }
+.btn {
+  font: inherit; font-weight: 800; font-size: .9rem;
+  color: var(--ink); background: var(--card);
+  border: 2px solid var(--ink); border-radius: 14px;
+  padding: 8px 10px; cursor: pointer;
+  box-shadow: 0 4px 0 var(--ink);
+}
+.btn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--ink); }
+.btn.armed { background: var(--red); color: #fff; }
+
+.side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.card {
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+.card h3 { margin: 0 0 8px; font-family: var(--font-pop); font-weight: 400; font-size: 1rem; }
+.lead { margin: 0 0 8px; font-size: .9rem; line-height: 1.6; color: var(--ink-dim); }
+.missions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.missions li { display: flex; gap: 8px; align-items: center; font-weight: 800; font-size: .92rem; }
+.missions li .box { width: 22px; height: 22px; flex: none; border-radius: 7px; border: 2px solid var(--ink); display: grid; place-items: center; font-size: .8rem; color: #fff; }
+.missions li.done .box { background: var(--green); }
+.missions li.bonus { color: var(--ink-dim); }
+.missions li.bonus.done { color: var(--ink); }
+.missions li.bonus .box { border-style: dashed; }
+.missions li.bonus.done .box { background: var(--yellow); border-style: solid; }
+.tray { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.part {
+  font: inherit; font-weight: 800; font-size: .78rem;
+  color: var(--ink); background: #fafdff;
+  border: 2px solid var(--ink); border-radius: 12px;
+  padding: 6px 4px 4px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  position: relative;
+}
+.part canvas { width: 72px; height: 44px; }
+.part .cnt {
+  position: absolute; top: -8px; right: -6px;
+  min-width: 24px; padding: 1px 6px;
+  border-radius: 999px; background: var(--ink); color: #fff; font-size: .75rem;
+}
+.part.sel { background: #fff3c4; box-shadow: 0 0 0 3px var(--yellow); }
+.part:disabled { opacity: .35; cursor: default; }
+.toast {
+  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  background: var(--ink); color: #fff; font-weight: 800;
+  padding: 10px 18px; border-radius: 999px; z-index: 30;
+  max-width: calc(100vw - 32px); text-align: center;
+}
+.pop {
+  position: absolute; z-index: 5; display: flex; gap: 6px;
+  background: var(--card); border: 2px solid var(--ink); border-radius: 14px; padding: 6px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+.pop button { font: inherit; font-weight: 800; font-size: .85rem; border: 2px solid var(--ink); border-radius: 10px; background: #fafdff; padding: 6px 10px; cursor: pointer; color: var(--ink); }
+.boardbox { position: relative; }
+
+.overlay {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; padding: 16px; overflow-y: auto;
+  background: rgba(45, 42, 74, .45);
+}
+.sheet {
+  margin: auto; width: 100%; max-width: 760px;
+  background: var(--card); border: 3px solid var(--ink); border-radius: 22px;
+  padding: 20px; box-shadow: 0 8px 0 var(--ink);
+  display: flex; flex-direction: column; gap: 14px;
+}
+.sheet h2 { margin: 0; font-family: var(--font-pop); font-weight: 400; font-size: 1.5rem; text-align: center; }
+.stages { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.stage-card {
+  font: inherit; text-align: left; color: var(--ink);
+  border: 2px solid var(--ink); border-radius: 14px; background: #fafdff;
+  padding: 10px; cursor: pointer; display: flex; flex-direction: column; gap: 4px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+.stage-card .n { font-family: var(--font-pop); font-size: .85rem; color: var(--red); }
+.stage-card b { font-size: .95rem; }
+.stage-card .st { color: var(--yellow); letter-spacing: .1em; font-size: 1.05rem; -webkit-text-stroke: .6px var(--wood-dark); }
+.stage-card:disabled { opacity: .4; cursor: default; }
+.stage-card.free { background: #e9fbf3; }
+.result { text-align: center; }
+.result .big { font-family: var(--font-pop); font-size: 2.6rem; color: var(--red); margin: 0; }
+.result .stars { font-size: 2.6rem; letter-spacing: .15em; color: var(--yellow); -webkit-text-stroke: 1.5px var(--wood-dark); }
+.result .stars i { font-style: normal; color: #e3e1ef; }
+.row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) { .chip, .btn, .go { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>ころころ<span>ビー玉</span>ランド</h1>
+    <div class="tools">
+      <button class="chip" id="menuBtn" type="button">ステージ</button>
+      <button class="chip" id="soundBtn" type="button">音：ON</button>
+    </div>
+  </header>
+
+  <main class="boardwrap">
+    <div class="stagehead"><span class="no" id="stageNo">1</span><h2 id="stageTitle"></h2></div>
+    <div class="boardbox" id="boardbox">
+      <canvas id="board" aria-label="ビー玉のコースを作るボード"></canvas>
+      <div class="pop" id="pop" hidden>
+        <button type="button" id="popTurn">むきを変える</button>
+        <button type="button" id="popRemove">もどす</button>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="go" id="dropBtn" type="button">▶ ビー玉をながす</button>
+      <button class="btn" id="resetBtn" type="button">リセット</button>
+      <button class="btn" id="clearBtn" type="button">ぜんぶもどす</button>
+    </div>
+  </main>
+
+  <aside class="side">
+    <section class="card">
+      <h3>ミッション</h3>
+      <p class="lead" id="stageText"></p>
+      <ul class="missions" id="missions"></ul>
+    </section>
+    <section class="card">
+      <h3>パーツ</h3>
+      <div class="tray" id="tray"></div>
+    </section>
+    <section class="row">
+      <button class="btn" id="hintBtn" type="button">おてほんを見る</button>
+    </section>
+  </aside>
+</div>
+
+<div class="overlay" id="menu" hidden>
+  <div class="sheet">
+    <h2>ステージをえらぼう</h2>
+    <div class="stages" id="stageList"></div>
+  </div>
+</div>
+
+<div class="overlay" id="clearOv" hidden>
+  <div class="sheet result">
+    <p class="big">クリア!!</p>
+    <div class="stars" id="resStars"></div>
+    <p class="lead" id="resText"></p>
+    <div class="row">
+      <button class="go" id="nextBtn" type="button">つぎのステージ</button>
+      <button class="btn" id="stayBtn" type="button">このステージであそぶ</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+// Shared marble-run physics: builds a Matter.js world from a stage and the parts placed on it.
+// Used by the game page and by the build-time solver that checks every stage can be cleared.
+var MarbleCore = (function () {
+  'use strict';
+  const C = 56;            // one grid cell in px
+  const R = 9;             // marble radius
+  const COLS = 12, ROWS = 8;
+  const T = 10;            // thickness of rails and planks
+
+  // part catalogue: footprint in cells and the orientations a tap cycles through
+  const PARTS = {
+    slope2: { name: 'スロープ', w: 2, h: 1, variants: ['R', 'L'], color: '#3aa0ff' },
+    slope3: { name: 'ながいスロープ', w: 3, h: 1, variants: ['R', 'L'], color: '#2b7de0' },
+    steep: { name: 'きゅうな坂', w: 1, h: 1, variants: ['R', 'L'], color: '#7a5cff' },
+    curve: { name: 'カーブ', w: 1, h: 1, variants: ['R', 'L'], color: '#ff8a3d' },
+    funnel: { name: 'じょうご', w: 2, h: 2, variants: ['U'], color: '#ffc531' },
+    kicker: { name: 'ジャンプ台', w: 2, h: 1, variants: ['R', 'L'], color: '#ff4f7b' },
+    spring: { name: 'ばね', w: 1, h: 1, variants: ['U'], color: '#29c48a' },
+    seesaw: { name: 'シーソー', w: 3, h: 1, variants: ['U'], color: '#c86cff' },
+    wheel: { name: 'かざぐるま', w: 2, h: 2, variants: ['U'], color: '#ff6b3d' },
+    block: { name: 'つみき', w: 1, h: 1, variants: ['U'], color: '#f2b544', stack: true }
+  };
+
+  // local geometry of each part in cell units, before mirroring. Each entry is a segment [x1,y1,x2,y2].
+  function shapeOf(type) {
+    switch (type) {
+      case 'slope2': return { segs: [[0.04, 0.22, 1.96, 0.72]] };
+      case 'slope3': return { segs: [[0.04, 0.18, 2.96, 0.78]] };
+      case 'steep': return { segs: [[0.06, 0.1, 0.94, 0.86]] };
+      case 'curve': {
+        // a quarter pipe: catches a marble falling on the left and sends it out to the right
+        const segs = [];
+        const n = 6, cx = 1.0, cy = 0.0, r = 0.86;
+        let px = cx + r * Math.cos(Math.PI), py = cy + r * Math.sin(Math.PI);
+        for (let i = 1; i <= n; i++) {
+          const a = Math.PI - (Math.PI / 2) * (i / n);
+          const x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+          segs.push([px, py, x, y]);
+          px = x; py = y;
+        }
+        return { segs: segs.map(([a, b, c2, d]) => [a, b, c2, d]) };
+      }
+      case 'funnel': return { segs: [[0.04, 0.08, 0.78, 1.5], [1.96, 0.08, 1.22, 1.5], [0.78, 1.5, 0.78, 1.95], [1.22, 1.5, 1.22, 1.95]] };
+      case 'kicker': return { segs: [[0.04, 0.88, 1.05, 0.88], [1.05, 0.88, 1.96, 0.42]] };
+      case 'spring': return { segs: [[0.08, 0.86, 0.92, 0.86]], spring: true };
+      case 'block': return { box: true };
+      default: return { segs: [] };
+    }
+  }
+
+  function createSim(M, stage, placed, opts) {
+    opts = opts || {};
+    const { Engine, Bodies, Body, Composite, Constraint, Events } = M;
+    const engine = Engine.create();
+    engine.gravity.y = 1;
+    engine.gravity.scale = 0.0011;
+    engine.positionIterations = 10;
+    engine.velocityIterations = 8;
+    const world = engine.world;
+    const W = COLS * C, H = ROWS * C;
+    const statics = [];      // for drawing
+    const ev = opts.events || {};
+
+    function seg(x1, y1, x2, y2, extra) {
+      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+      const b = Bodies.rectangle((x1 + x2) / 2, (y1 + y2) / 2, len + T * 0.6, T, Object.assign({
+        isStatic: true, angle: Math.atan2(dy, dx), friction: 0.02, restitution: 0.04, chamfer: { radius: 4 }
+      }, extra || {}));
+      Composite.add(world, b);
+      return b;
+    }
+    // frame: floor and side walls
+    Composite.add(world, [
+      Bodies.rectangle(W / 2, H + 30, W + 200, 60, { isStatic: true, friction: 0.05, restitution: 0.1, label: 'floor' }),
+      Bodies.rectangle(-30, H / 2, 60, H * 3, { isStatic: true }),
+      Bodies.rectangle(W + 30, H / 2, 60, H * 3, { isStatic: true })
+    ]);
+    // stage walls
+    for (const [c, r] of stage.walls || []) {
+      const b = Bodies.rectangle((c + 0.5) * C, (r + 0.5) * C, C, C, { isStatic: true, friction: 0.05, restitution: 0.1, chamfer: { radius: 6 } });
+      Composite.add(world, b);
+    }
+    // start chute: a short tilted shelf the marble rolls off
+    const st = stage.start, dir = st.dir || 1;
+    const sx = st.c * C, sy = st.r * C;
+    if (dir > 0) seg(sx + 0.02 * C, sy + 0.62 * C, sx + 0.98 * C, sy + 0.8 * C);
+    else seg(sx + 0.98 * C, sy + 0.62 * C, sx + 0.02 * C, sy + 0.8 * C);
+    // goal cup
+    const g = stage.goal, gx = g.c * C, gy = g.r * C;
+    seg(gx + 0.1 * C, gy + 0.3 * C, gx + 0.1 * C, gy + 0.96 * C);
+    seg(gx + 0.9 * C, gy + 0.3 * C, gx + 0.9 * C, gy + 0.96 * C);
+    seg(gx + 0.1 * C, gy + 0.94 * C, gx + 0.9 * C, gy + 0.94 * C, { friction: 0.6, restitution: 0 });
+    // bells hang from the board
+    const bells = (stage.bells || []).map(([c, r], i) => {
+      const b = Bodies.circle((c + 0.5) * C, (r + 0.45) * C, 0.22 * C, { isStatic: true, restitution: 0.5, label: 'bell', plugin: { bell: i } });
+      Composite.add(world, b);
+      return b;
+    });
+
+    // parts
+    const springs = [], dynamics = [];
+    const tag = (b, p) => { b.plugin = Object.assign(b.plugin || {}, { part: p.type }); return b; };
+    for (const p of placed) {
+      const def = PARTS[p.type];
+      const mir = p.variant === 'L';
+      const ox = p.c * C, oy = p.r * C;
+      const X = x => ox + (mir ? def.w - x : x) * C, Y = y => oy + y * C;
+      if (p.type === 'seesaw') {
+        const plank = tag(Bodies.rectangle(ox + 1.5 * C, oy + 0.62 * C, 2.8 * C, T, { friction: 0.02, density: 0.004, chamfer: { radius: 4 } }), p);
+        const pin = Constraint.create({ pointA: { x: ox + 1.5 * C, y: oy + 0.62 * C }, bodyB: plank, pointB: { x: 0, y: 0 }, length: 0, stiffness: 1 });
+        Composite.add(world, [plank, pin]);
+        dynamics.push({ type: 'seesaw', body: plank, part: p });
+        continue;
+      }
+      if (p.type === 'wheel') {
+        const cx = ox + C, cy = oy + C, L = 0.92 * C;
+        const blades = [0, 1, 2, 3].map(k => Bodies.rectangle(cx + Math.cos(k * Math.PI / 2) * L / 2, cy + Math.sin(k * Math.PI / 2) * L / 2, L, 8, { angle: k * Math.PI / 2 }));
+        const hub = tag(Body.create({ parts: blades, frictionAir: 0.02, density: 0.002 }), p);
+        Body.setPosition(hub, { x: cx, y: cy });
+        const pin = Constraint.create({ pointA: { x: cx, y: cy }, bodyB: hub, pointB: { x: 0, y: 0 }, length: 0, stiffness: 1 });
+        Composite.add(world, [hub, pin]);
+        dynamics.push({ type: 'wheel', body: hub, part: p });
+        continue;
+      }
+      const sh = shapeOf(p.type);
+      if (sh.box) {
+        Composite.add(world, tag(Bodies.rectangle(ox + 0.5 * C, oy + 0.5 * C, C * 0.96, C * 0.96, { isStatic: true, friction: 0.05, restitution: 0.1, chamfer: { radius: 5 } }), p));
+        continue;
+      }
+      for (const [a, b, c2, d] of sh.segs) {
+        const body = tag(seg(X(a), Y(b), X(c2), Y(d), sh.spring ? { label: 'spring' } : null), p);
+        if (sh.spring) springs.push(body);
+      }
+    }
+
+    const marbles = [];
+    const result = { goal: 0, bells: new Set(), stars: new Set(), lost: 0, touched: new Set() };
+    let nextId = 1;
+    function release(color) {
+      const m = Bodies.circle((st.c + 0.5) * C, (st.r + 0.42) * C, R, {
+        restitution: 0.06, friction: 0.004, frictionAir: 0.0015, density: 0.006, label: 'marble'
+      });
+      m.plugin = { id: nextId++, color: color || '#3aa0ff', still: 0, done: false, born: engine.timing.timestamp };
+      Body.setVelocity(m, { x: dir * 1.2, y: 0 });
+      Composite.add(world, m);
+      marbles.push(m);
+      return m;
+    }
+    Events.on(engine, 'collisionStart', e => {
+      for (const pair of e.pairs) {
+        const a = pair.bodyA, b = pair.bodyB;
+        const m = a.label === 'marble' ? a : b.label === 'marble' ? b : null;
+        if (!m) continue;
+        const o = m === a ? b : a;
+        const other = o.parent || o;
+        if (other.label === 'spring' || o.label === 'spring') {
+          Body.setVelocity(m, { x: m.velocity.x * 0.9, y: -11.5 });
+          ev.spring && ev.spring(m);
+        }
+        if (o.label === 'bell') {
+          const i = o.plugin.bell;
+          if (!result.bells.has(i)) { result.bells.add(i); ev.bell && ev.bell(i, true); } else ev.bell && ev.bell(i, false);
+        }
+        const pt = (other.plugin && other.plugin.part) || (o.plugin && o.plugin.part);
+        if (pt) result.touched.add(pt);
+        if (other.label !== 'marble' && ev.hit) ev.hit(m, Math.hypot(m.velocity.x, m.velocity.y));
+      }
+    });
+
+    function step(ms) {
+      const n = 4;
+      for (let i = 0; i < n; i++) {
+        Engine.update(engine, ms / n);
+        for (const d of dynamics) {
+          if (d.type === 'seesaw') {
+            const lim = 0.42;
+            if (d.body.angle > lim) { Body.setAngle(d.body, lim); Body.setAngularVelocity(d.body, 0); }
+            if (d.body.angle < -lim) { Body.setAngle(d.body, -lim); Body.setAngularVelocity(d.body, 0); }
+          }
+        }
+      }
+      for (const m of marbles) {
+        if (m.plugin.done) continue;
+        const x = m.position.x / C, y = m.position.y / C;
+        // stars
+        // stars are points in cell units, anywhere on the board
+        (stage.stars || []).forEach(([sx2, sy2], i) => {
+          if (!result.stars.has(i) && Math.hypot(x - sx2, y - sy2) < 0.42) { result.stars.add(i); ev.star && ev.star(i); }
+        });
+        // goal cup
+        if (x > g.c + 0.12 && x < g.c + 0.88 && y > g.r + 0.3 && y < g.r + 0.98) {
+          m.plugin.done = true; result.goal++; ev.goal && ev.goal(m);
+          continue;
+        }
+        const sp = Math.hypot(m.velocity.x, m.velocity.y);
+        m.plugin.still = sp < 0.08 ? m.plugin.still + ms : 0;
+        if (m.plugin.still > 1500 || y > ROWS + 2 || x < -1 || x > COLS + 1) {
+          m.plugin.done = true; m.plugin.lost = true; result.lost++; ev.lost && ev.lost(m);
+        }
+      }
+    }
+    function removeMarble(m) { Composite.remove(world, m); const i = marbles.indexOf(m); if (i >= 0) marbles.splice(i, 1); }
+    return { engine, world, marbles, release, step, result, dynamics, removeMarble };
+  }
+
+  // which cells a placed part covers
+  function cellsOf(p) {
+    const d = PARTS[p.type], out = [];
+    for (let i = 0; i < d.w; i++) for (let j = 0; j < d.h; j++) out.push([p.c + i, p.r + j]);
+    return out;
+  }
+  // a block (つみき) must rest on the floor or on another block
+  function supported(p, placed) {
+    if (p.type !== 'block') return true;
+    if (p.r === ROWS - 1) return true;
+    return placed.some(q => q !== p && q.type === 'block' && q.c === p.c && q.r === p.r + 1);
+  }
+
+  return { C, R, COLS, ROWS, T, PARTS, shapeOf, createSim, cellsOf, supported };
+})();
+if (typeof module !== 'undefined') module.exports = MarbleCore;
+
+</script>
+<script>
+var STAGES = [{"title":"はじめてのスロープ","text":"スロープを置いて、ビー玉をカップまで運ぼう。パーツをタップしてから、ボードのマスをタップすると置けるよ。","start":{"c":0,"r":0,"dir":1},"goal":{"c":6,"r":7},"inventory":{"slope2":3},"stars":[[1.26,0.87],[2.33,3.41]],"walls":[],"bells":[],"solution":[{"type":"slope2","variant":"R","c":1,"r":7},{"type":"slope2","variant":"R","c":0,"r":3},{"type":"slope2","variant":"R","c":2,"r":4}],"par":3,"verified":true},{"title":"ジグザグみち","text":"スロープの向きを変えると、ビー玉が左右にジグザグ進むよ。置いたパーツをタップすると向きが変わるよ。","start":{"c":0,"r":0,"dir":1},"goal":{"c":1,"r":7},"inventory":{"slope2":4,"slope3":2},"stars":[[0.83,1.6],[2.29,2.83]],"walls":[],"bells":[],"solution":[{"type":"slope2","variant":"L","c":1,"r":1},{"type":"slope2","variant":"R","c":0,"r":2},{"type":"slope2","variant":"L","c":2,"r":3}],"par":3,"verified":true},{"title":"じょうごでキャッチ","text":"じょうごは、上から落ちてきたビー玉をまん中に集めてくれるよ。","start":{"c":0,"r":1,"dir":1},"goal":{"c":9,"r":7},"inventory":{"funnel":1,"slope2":2,"slope3":1},"require":{"funnel":1},"stars":[[1.6,2.3],[3.32,5.06]],"walls":[],"bells":[],"solution":[{"type":"funnel","variant":"U","c":1,"r":5},{"type":"slope2","variant":"R","c":0,"r":2},{"type":"slope3","variant":"R","c":3,"r":6},{"type":"slope2","variant":"L","c":6,"r":7}],"par":4,"verified":true},{"title":"カーブでくるっ","text":"カーブは、落ちてきたビー玉の向きを横向きに変えてくれるよ。","start":{"c":2,"r":0,"dir":-1},"goal":{"c":10,"r":7},"inventory":{"curve":2,"slope2":2,"slope3":1},"require":{"curve":1},"stars":[[1.7,1],[3.51,2.98]],"walls":[],"bells":[],"solution":[{"type":"curve","variant":"R","c":1,"r":2},{"type":"slope3","variant":"R","c":6,"r":7},{"type":"slope2","variant":"R","c":3,"r":3},{"type":"slope2","variant":"R","c":5,"r":4}],"par":4,"verified":true},{"title":"ジャンプ台でとびこえろ","text":"じゃまな山があるよ。ジャンプ台でビー玉をとばそう。","start":{"c":0,"r":0,"dir":1},"goal":{"c":10,"r":7},"walls":[[7,5],[7,6],[7,7],[6,7],[8,7]],"inventory":{"kicker":1,"slope2":3,"slope3":1},"require":{"kicker":1},"stars":[[1.72,2.38],[4.8,3.24]],"bells":[],"solution":[{"type":"kicker","variant":"L","c":1,"r":2},{"type":"slope3","variant":"R","c":3,"r":3},{"type":"slope2","variant":"R","c":6,"r":4}],"par":3,"verified":true},{"title":"ベルをならそう","text":"ボードにベルが2つ。両方ならしてからゴールしよう。","start":{"c":0,"r":0,"dir":1},"goal":{"c":3,"r":7},"inventory":{"slope2":4,"slope3":2},"bellCount":2,"stars":[[1.04,4.18]],"walls":[],"bells":[[2,4],[1,1]],"solution":[{"type":"slope2","variant":"R","c":1,"r":5},{"type":"slope3","variant":"R","c":4,"r":7},{"type":"slope2","variant":"R","c":0,"r":4},{"type":"slope3","variant":"R","c":4,"r":6}],"par":4,"verified":true},{"title":"ばねでピョーン","text":"ばねにのると、ビー玉が上にはねるよ。","start":{"c":0,"r":2,"dir":1},"goal":{"c":9,"r":4},"walls":[[8,5],[9,5],[10,5],[11,5],[8,6],[8,7]],"inventory":{"spring":1,"slope2":3,"slope3":1,"curve":1},"require":{"spring":1},"stars":[[3.62,4.22]],"bells":[],"solution":[{"type":"curve","variant":"R","c":1,"r":7},{"type":"slope3","variant":"R","c":2,"r":7},{"type":"slope2","variant":"R","c":1,"r":3},{"type":"spring","variant":"U","c":3,"r":4},{"type":"slope2","variant":"R","c":3,"r":1},{"type":"slope2","variant":"R","c":6,"r":3}],"par":6,"verified":true},{"title":"シーソーでゆらゆら","text":"シーソーは、ビー玉がのった重みでかたむくよ。","start":{"c":0,"r":0,"dir":1},"goal":{"c":8,"r":7},"inventory":{"seesaw":1,"slope2":3,"slope3":1},"require":{"seesaw":1},"stars":[[1.91,2.34],[2.96,3]],"walls":[],"bells":[],"solution":[{"type":"seesaw","variant":"U","c":0,"r":2},{"type":"slope2","variant":"R","c":2,"r":4},{"type":"slope2","variant":"R","c":2,"r":3},{"type":"slope3","variant":"R","c":4,"r":4}],"par":4,"verified":true},{"title":"くるくるかざぐるま","text":"かざぐるまは、ビー玉が当たると回るよ。","start":{"c":0,"r":0,"dir":1},"goal":{"c":9,"r":7},"inventory":{"wheel":1,"slope2":3,"slope3":1},"require":{"wheel":1},"stars":[[1.57,3.06],[3.96,4.16]],"walls":[],"bells":[],"solution":[{"type":"wheel","variant":"U","c":1,"r":1},{"type":"slope2","variant":"R","c":1,"r":3},{"type":"slope3","variant":"R","c":3,"r":3},{"type":"slope2","variant":"R","c":3,"r":4},{"type":"slope2","variant":"R","c":6,"r":6}],"par":5,"verified":true},{"title":"つみきのかべ","text":"ビー玉がいきおいよく飛んでいくよ。つみきを3だん積んで、ビー玉を止めるかべを作ろう。","start":{"c":0,"r":0,"dir":1},"goal":{"c":8,"r":7},"inventory":{"block":3,"slope2":2,"slope3":1},"stack":{"c":9,"h":3},"stars":[[3.18,1.32]],"walls":[],"bells":[],"solution":[{"type":"block","variant":"U","c":9,"r":7},{"type":"block","variant":"U","c":9,"r":6},{"type":"block","variant":"U","c":9,"r":5},{"type":"slope3","variant":"R","c":1,"r":1},{"type":"slope2","variant":"R","c":4,"r":4},{"type":"slope2","variant":"R","c":6,"r":5}],"par":6,"verified":true},{"title":"ながーいコース","text":"スタートは右上、ゴールは左下。長いコースを作ろう。","start":{"c":11,"r":0,"dir":-1},"goal":{"c":0,"r":7},"inventory":{"slope3":3,"slope2":3,"curve":2,"steep":2},"stars":[[10.8,0.68],[9.16,2.26],[6.09,3.84]],"walls":[],"bells":[],"solution":[{"type":"steep","variant":"L","c":10,"r":1},{"type":"steep","variant":"L","c":8,"r":5},{"type":"slope3","variant":"L","c":7,"r":3},{"type":"slope3","variant":"L","c":3,"r":4},{"type":"curve","variant":"L","c":9,"r":2}],"par":5,"verified":true},{"title":"ぜんぶチャレンジ","text":"じょうごとジャンプ台を両方使って、ベルもならしてゴールしよう。","start":{"c":0,"r":0,"dir":1},"goal":{"c":11,"r":7},"walls":[[9,6],[9,7]],"inventory":{"funnel":1,"kicker":1,"slope2":3,"slope3":2,"curve":1},"require":{"funnel":1,"kicker":1},"bellCount":1,"stars":[[4.41,3.17],[6.06,3.52]],"bells":[[3,2]],"solution":[{"type":"funnel","variant":"U","c":1,"r":3},{"type":"curve","variant":"R","c":1,"r":2},{"type":"slope3","variant":"R","c":3,"r":3},{"type":"kicker","variant":"L","c":6,"r":4}],"par":4,"verified":true}];
+</script>
+<script>
+(() => {
+  'use strict';
+  const K = MarbleCore, M = Matter;
+  const C = K.C, COLS = K.COLS, ROWS = K.ROWS;
+  const PAD = 20, BASE = 54;
+  const LW = COLS * C + PAD * 2, LH = ROWS * C + PAD + BASE;
+  const MARBLE_COLORS = ['#3aa0ff', '#ff5a5f', '#29c48a', '#ffc531', '#c86cff', '#ff8a3d'];
+  const BLOCK_COLORS = ['#ff5a5f', '#ffc531', '#29c48a', '#3aa0ff', '#c86cff'];
+  const ORDER = ['slope2', 'slope3', 'steep', 'curve', 'funnel', 'kicker', 'spring', 'seesaw', 'wheel', 'block'];
+  const FREE = {
+    title: 'じゆうにあそぶ', free: true,
+    text: 'パーツを好きなだけ使って、自分だけのコースを作ろう。',
+    start: { c: 0, r: 0, dir: 1 }, goal: { c: 11, r: 7 }, walls: [], bells: [], stars: [],
+    inventory: Object.fromEntries(ORDER.map(t => [t, 20])), require: {}
+  };
+
+  const $ = id => document.getElementById(id);
+  const cv = $('board'), ctx = cv.getContext('2d');
+  let dpr = 1, scale = 1;
+
+  // ---------- state ----------
+  let stageIdx = 0, stage = STAGES[0];
+  let placed = [], sim = null, hold = null, selIdx = -1, hover = null;
+  let marbleCount = 0, hintUsed = false, cleared = false;
+  let particles = [], bellSwing = {}, tNow = 0;
+  let best = {};
+  let soundOn = true;
+  try { best = JSON.parse(localStorage.getItem('marble-stars') || '{}') || {}; } catch (e) {}
+  try { soundOn = localStorage.getItem('marble-sound') !== 'off'; } catch (e) {}
+  const saveBest = () => { try { localStorage.setItem('marble-stars', JSON.stringify(best)); } catch (e) {} };
+  const layoutKey = () => 'marble-layout-' + (stage.free ? 'free' : stageIdx);
+  function saveLayout() { try { localStorage.setItem(layoutKey(), JSON.stringify(placed)); } catch (e) {} }
+
+  // ---------- sound ----------
+  let actx = null;
+  function au() {
+    if (!soundOn) return null;
+    try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { actx = null; }
+    return actx;
+  }
+  function tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
+    const a = au(); if (!a) return;
+    const t = a.currentTime + delay;
+    const o = a.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = a.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  const sfx = {
+    place() { tone(520, 380, 0.07, 0.2, 'triangle'); },
+    remove() { tone(300, 180, 0.09, 0.18, 'triangle'); },
+    turn() { tone(660, 880, 0.06, 0.15, 'triangle'); },
+    drop() { tone(880, 440, 0.12, 0.15); },
+    tick(v) { tone(1400 + Math.random() * 400, 1200, 0.03, Math.min(0.12, v * 0.02), 'triangle'); },
+    bell() { tone(1318, 1318, 1.2, 0.25); tone(1976, 1976, 0.9, 0.12, 'sine', 0.01); },
+    boing() { tone(180, 720, 0.25, 0.28, 'sine'); },
+    star() { [0, 4, 7, 12].forEach((n, i) => tone(1046 * Math.pow(2, n / 12), 1046 * Math.pow(2, n / 12), 0.12, 0.14, 'triangle', i * 0.05)); },
+    goal() { [0, 4, 7, 12, 16].forEach((n, i) => tone(523 * Math.pow(2, n / 12), 523 * Math.pow(2, n / 12), 0.18, 0.18, 'square', i * 0.08)); },
+    clear() { [0, 4, 7, 12, 7, 12, 16, 19, 24].forEach((n, i) => tone(523 * Math.pow(2, n / 12), 523 * Math.pow(2, n / 12), 0.16, 0.14, 'square', i * 0.09)); },
+    nope() { tone(220, 160, 0.15, 0.2, 'sawtooth'); }
+  };
+
+  // ---------- helpers ----------
+  const inv = () => stage.inventory;
+  const left = t => (inv()[t] || 0) - placed.filter(p => p.type === t).length;
+  const stackCells = () => (stage.stack ? Array.from({ length: stage.stack.h }, (_, k) => [stage.stack.c, ROWS - 1 - k]) : []);
+  function stackDone() {
+    if (!stage.stack) return true;
+    return stackCells().every(([c, r]) => placed.some(p => p.type === 'block' && p.c === c && p.r === r));
+  }
+  function simStage() {
+    return { start: stage.start, goal: stage.goal, walls: stage.walls || [], bells: stage.bells || [], stars: stage.stars || [] };
+  }
+  function occupied(except) {
+    const used = new Map();
+    for (const [c, r] of stage.walls || []) used.set(c + ',' + r, 'wall');
+    used.set(stage.start.c + ',' + stage.start.r, 'start');
+    used.set(stage.goal.c + ',' + stage.goal.r, 'goal');
+    for (const [c, r] of stage.bells || []) used.set(c + ',' + r, 'bell');
+    placed.forEach((q, i) => { if (i !== except) for (const [c, r] of K.cellsOf(q)) used.set(c + ',' + r, 'part'); });
+    return used;
+  }
+  function whyNot(p, except) {
+    const d = K.PARTS[p.type];
+    if (p.c < 0 || p.r < 0 || p.c + d.w > COLS || p.r + d.h > ROWS) return 'ボードからはみ出すよ';
+    const used = occupied(except);
+    for (const [c, r] of K.cellsOf(p)) if (used.has(c + ',' + r)) return 'ほかのものと重なっているよ';
+    const others = placed.filter((_, i) => i !== except);
+    if (!K.supported(p, others)) return 'つみきは、ゆかか つみきの上にしか置けないよ';
+    if (p.type !== 'block' && stackCells().some(([c, r]) => K.cellsOf(p).some(([a, b]) => a === c && b === r))) return 'ここは つみきを積む場所だよ';
+    return '';
+  }
+  function partAt(c, r) {
+    for (let i = placed.length - 1; i >= 0; i--) if (K.cellsOf(placed[i]).some(([a, b]) => a === c && b === r)) return i;
+    return -1;
+  }
+
+  // ---------- simulation ----------
+  let lastTick = 0;
+  function rebuild() {
+    sim = K.createSim(M, simStage(), placed, {
+      events: {
+        goal: m => { sfx.goal(); burst(m.position.x, m.position.y, 30, true); checkClear(); renderMissions(); },
+        bell: (i, first) => { sfx.bell(); bellSwing[i] = 1; if (first) { renderMissions(); checkClear(); } },
+        star: i => { sfx.star(); const s = stage.stars[i]; burst(s[0] * C, s[1] * C, 16, false); renderMissions(); },
+        spring: () => sfx.boing(),
+        hit: (m, v) => { if (v > 2.2 && performance.now() - lastTick > 70) { lastTick = performance.now(); sfx.tick(v); } },
+        lost: () => {}
+      }
+    });
+    renderMissions();
+  }
+  function burst(x, y, n, confetti) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = 1.5 + Math.random() * 3.5;
+      particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, life: 1, color: confetti ? MARBLE_COLORS[i % MARBLE_COLORS.length] : '#ffc531', size: confetti ? 5 : 3, rot: Math.random() * 6 });
+    }
+  }
+
+  // ---------- missions ----------
+  function missionState() {
+    const r = sim ? sim.result : { goal: 0, bells: new Set(), stars: new Set(), touched: new Set() };
+    const list = [];
+    list.push({ text: 'ビー玉をゴールのカップに入れる', done: r.goal > 0 });
+    for (const [t, n] of Object.entries(stage.require || {})) {
+      list.push({ text: `${K.PARTS[t].name}を使う（ビー玉が通る）`, done: placed.filter(p => p.type === t).length >= n && r.touched.has(t) });
+    }
+    if ((stage.bells || []).length) list.push({ text: `ベルを全部ならす（${r.bells.size}/${stage.bells.length}）`, done: r.bells.size >= stage.bells.length });
+    if (stage.stack) {
+      const have = stackCells().filter(([c, rr]) => placed.some(p => p.type === 'block' && p.c === c && p.r === rr)).length;
+      list.push({ text: `つみきを${stage.stack.h}だん積む（${have}/${stage.stack.h}）`, done: stackDone() });
+    }
+    if (!stage.free) {
+      if ((stage.stars || []).length) list.push({ text: `☆を全部とる（${r.stars.size}/${stage.stars.length}）`, done: r.stars.size >= stage.stars.length, bonus: true });
+      list.push({ text: `パーツ${stage.par}こ以内でクリア（いま${placed.length}こ）`, done: placed.length <= stage.par && r.goal > 0, bonus: true });
+    }
+    return list;
+  }
+  function renderMissions() {
+    const ul = $('missions');
+    ul.replaceChildren();
+    for (const m of missionState()) {
+      const li = document.createElement('li');
+      li.className = (m.done ? 'done' : '') + (m.bonus ? ' bonus' : '');
+      const box = document.createElement('span'); box.className = 'box'; box.textContent = m.done ? '✓' : '';
+      const t = document.createElement('span'); t.textContent = (m.bonus ? '★ボーナス：' : '') + m.text;
+      li.append(box, t);
+      ul.append(li);
+    }
+  }
+  function checkClear() {
+    if (cleared || stage.free) return;
+    const ms = missionState();
+    if (!ms.filter(m => !m.bonus).every(m => m.done)) return;
+    cleared = true;
+    const stars = hintUsed ? 1 : 1 + ms.filter(m => m.bonus && m.done).length;
+    const prev = best[stageIdx] || 0;
+    if (stars > prev) { best[stageIdx] = stars; saveBest(); }
+    setTimeout(() => {
+      sfx.clear();
+      for (let i = 0; i < 4; i++) setTimeout(() => burst(Math.random() * COLS * C, Math.random() * ROWS * C * 0.6, 40, true), i * 180);
+      $('resStars').innerHTML = '★'.repeat(stars) + '<i>' + '★'.repeat(3 - stars) + '</i>';
+      const tips = [];
+      if (hintUsed) tips.push('おてほんを見たので★は1つ。こんどは自分で作ってみよう！');
+      else {
+        const bon = ms.filter(m => m.bonus);
+        bon.forEach(b => tips.push((b.done ? '◎ ' : '・ ') + b.text.replace(/（.*）/, '')));
+      }
+      $('resText').textContent = tips.join('　');
+      $('nextBtn').hidden = stageIdx >= STAGES.length - 1;
+      $('clearOv').hidden = false;
+      $('nextBtn').focus();
+    }, 900);
+  }
+
+  // ---------- stage loading ----------
+  function openStage(i) {
+    stage = i < 0 ? FREE : STAGES[i];
+    stageIdx = i;
+    try { placed = JSON.parse(localStorage.getItem(layoutKey()) || '[]') || []; } catch (e) { placed = []; }
+    placed = Array.isArray(placed) ? placed.filter(p => p && K.PARTS[p.type]) : [];
+    hold = null; selIdx = -1; hintUsed = false; cleared = false; marbleCount = 0; particles = []; bellSwing = {};
+    $('stageNo').textContent = stage.free ? 'じゆう' : `ステージ ${i + 1}`;
+    $('stageTitle').textContent = stage.title;
+    $('stageText').textContent = stage.text;
+    $('hintBtn').hidden = !!stage.free;
+    $('menu').hidden = true;
+    $('clearOv').hidden = true;
+    $('pop').hidden = true;
+    rebuild();
+    renderTray();
+  }
+  function openMenu() {
+    const list = $('stageList');
+    list.replaceChildren();
+    STAGES.forEach((s, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'stage-card';
+      const st = best[i] || 0;
+      b.disabled = i > 0 && !(best[i - 1] > 0);
+      b.innerHTML = `<span class="n">ステージ ${i + 1}</span><b></b><span class="st">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</span>`;
+      b.querySelector('b').textContent = b.disabled ? '？？？' : s.title;
+      b.addEventListener('click', () => openStage(i));
+      list.append(b);
+    });
+    const f = document.createElement('button');
+    f.type = 'button';
+    f.className = 'stage-card free';
+    f.innerHTML = '<span class="n">フリー</span><b>じゆうにあそぶ</b><span class="st">パーツ使いほうだい</span>';
+    f.addEventListener('click', () => openStage(-1));
+    list.append(f);
+    $('menu').hidden = false;
+  }
+
+  // ---------- parts tray ----------
+  function renderTray() {
+    const tray = $('tray');
+    tray.replaceChildren();
+    for (const t of ORDER) {
+      if (!inv()[t]) continue;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'part' + (hold === t ? ' sel' : '');
+      b.dataset.t = t;
+      const n = left(t);
+      b.disabled = n <= 0;
+      const icon = document.createElement('canvas');
+      icon.width = 144; icon.height = 88;
+      drawIcon(icon, t);
+      const name = document.createElement('span'); name.textContent = K.PARTS[t].name;
+      const cnt = document.createElement('span'); cnt.className = 'cnt'; cnt.textContent = stage.free ? '∞' : `×${n}`;
+      b.append(icon, name, cnt);
+      b.setAttribute('aria-label', `${K.PARTS[t].name} のこり${stage.free ? 'たくさん' : n + 'こ'}`);
+      b.addEventListener('click', () => { hold = hold === t ? null : t; selIdx = -1; $('pop').hidden = true; renderTray(); });
+      tray.append(b);
+    }
+  }
+  function drawIcon(canvas, t) {
+    const g = canvas.getContext('2d');
+    const d = K.PARTS[t];
+    const s = Math.min(130 / (d.w * C), 80 / (d.h * C));
+    g.setTransform(s, 0, 0, s, (144 - d.w * C * s) / 2, (88 - d.h * C * s) / 2);
+    drawPart(g, { type: t, c: 0, r: 0, variant: d.variants[0] }, null, 0);
+  }
+
+  // ---------- drawing ----------
+  function roundRect(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  function shade(hex, amt) {
+    const n = parseInt(hex.slice(1), 16);
+    const f = v => Math.max(0, Math.min(255, v + amt));
+    return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+  }
+  function rail(g, x1, y1, x2, y2, color) {
+    g.lineCap = 'round';
+    g.strokeStyle = shade(color, -60); g.lineWidth = K.T + 3;
+    g.beginPath(); g.moveTo(x1, y1 + 1.5); g.lineTo(x2, y2 + 1.5); g.stroke();
+    g.strokeStyle = color; g.lineWidth = K.T;
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(x1, y1 - 2.5); g.lineTo(x2, y2 - 2.5); g.stroke();
+  }
+  // draws a part in board pixels (origin = top-left of the board)
+  function drawPart(g, p, dyn, idx) {
+    const d = K.PARTS[p.type];
+    const ox = p.c * C, oy = p.r * C, mir = p.variant === 'L';
+    const X = x => ox + (mir ? d.w - x : x) * C, Y = y => oy + y * C;
+    if (p.type === 'block') {
+      const col = BLOCK_COLORS[idx % BLOCK_COLORS.length];
+      g.fillStyle = shade(col, -50); roundRect(g, ox + 2, oy + 4, C - 4, C - 4, 7); g.fill();
+      g.fillStyle = col; roundRect(g, ox + 2, oy + 1, C - 4, C - 6, 7); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.35)'; roundRect(g, ox + 8, oy + 6, C - 16, 8, 4); g.fill();
+      g.fillStyle = shade(col, -70); g.font = `bold ${C * 0.36}px "Mochiy Pop One", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('つ', ox + C / 2, oy + C * 0.56);
+      return;
+    }
+    if (p.type === 'seesaw') {
+      const cx = ox + 1.5 * C, cy = oy + 0.62 * C;
+      g.fillStyle = shade(d.color, -40);
+      g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx - 12, oy + C - 2); g.lineTo(cx + 12, oy + C - 2); g.closePath(); g.fill();
+      const a = dyn ? dyn.angle : 0, L = 1.4 * C;
+      rail(g, cx - Math.cos(a) * L, cy - Math.sin(a) * L, cx + Math.cos(a) * L, cy + Math.sin(a) * L, d.color);
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, 4, 0, Math.PI * 2); g.fill();
+      return;
+    }
+    if (p.type === 'wheel') {
+      const cx = ox + C, cy = oy + C, a = dyn ? dyn.angle : 0.3, L = 0.92 * C;
+      for (let k = 0; k < 4; k++) {
+        const ang = a + k * Math.PI / 2;
+        rail(g, cx, cy, cx + Math.cos(ang) * L, cy + Math.sin(ang) * L, k % 2 ? d.color : '#ffc531');
+      }
+      g.fillStyle = shade(d.color, -50); g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, 4, 0, Math.PI * 2); g.fill();
+      return;
+    }
+    const sh = K.shapeOf(p.type);
+    if (p.type === 'funnel') {
+      g.fillStyle = 'rgba(255,197,49,.22)';
+      g.beginPath(); g.moveTo(X(0.04), Y(0.08)); g.lineTo(X(1.96), Y(0.08)); g.lineTo(X(1.22), Y(1.5)); g.lineTo(X(1.22), Y(1.95)); g.lineTo(X(0.78), Y(1.95)); g.lineTo(X(0.78), Y(1.5)); g.closePath(); g.fill();
+    }
+    if (p.type === 'spring') {
+      g.strokeStyle = '#7a8597'; g.lineWidth = 3; g.beginPath();
+      const squash = dyn ? dyn : 0;
+      for (let k = 0; k <= 8; k++) {
+        const x = ox + C * (0.25 + (k % 2) * 0.5), y = oy + C * (0.9 + (k / 8) * (0.08 - squash * 0.03));
+        k ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      g.stroke();
+    }
+    for (const [a, b, c2, dd] of sh.segs) rail(g, X(a), Y(b), X(c2), Y(dd), d.color);
+    if (p.type === 'kicker' || p.type === 'slope2' || p.type === 'slope3' || p.type === 'steep') {
+      // little arrow showing which way it runs
+      const [a, b, c2, dd] = sh.segs[sh.segs.length - 1];
+      const mx = (X(a) + X(c2)) / 2, my = (Y(b) + Y(dd)) / 2 + 14, dir = mir ? -1 : 1;
+      g.fillStyle = 'rgba(45,42,74,.28)';
+      g.beginPath(); g.moveTo(mx + 8 * dir, my); g.lineTo(mx - 4 * dir, my - 6); g.lineTo(mx - 4 * dir, my + 6); g.closePath(); g.fill();
+    }
+  }
+  function drawStar(g, x, y, r, rot) {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = rot + i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * 0.45 : r;
+      i ? g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    g.closePath();
+  }
+  function render() {
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+    ctx.clearRect(0, 0, LW, LH);
+    // base (土台) with feet
+    const by = PAD + ROWS * C;
+    ctx.fillStyle = '#9b6a32';
+    roundRect(ctx, 30, by + 22, 70, BASE - 22, 10); ctx.fill();
+    roundRect(ctx, LW - 100, by + 22, 70, BASE - 22, 10); ctx.fill();
+    ctx.fillStyle = '#c98a49';
+    roundRect(ctx, 4, by - 6, LW - 8, 32, 12); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; roundRect(ctx, 14, by - 2, LW - 28, 6, 3); ctx.fill();
+    // pegboard
+    ctx.fillStyle = '#b07a3c';
+    roundRect(ctx, PAD - 12, PAD - 12, COLS * C + 24, ROWS * C + 16, 16); ctx.fill();
+    const wg = ctx.createLinearGradient(0, PAD, 0, PAD + ROWS * C);
+    wg.addColorStop(0, '#f3cf95'); wg.addColorStop(1, '#e6b673');
+    ctx.fillStyle = wg;
+    roundRect(ctx, PAD - 4, PAD - 4, COLS * C + 8, ROWS * C + 4, 10); ctx.fill();
+    ctx.save();
+    ctx.translate(PAD, PAD);
+    // grain + holes
+    ctx.strokeStyle = 'rgba(160,100,40,.12)'; ctx.lineWidth = 1;
+    for (let y = 10; y < ROWS * C; y += 23) { ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(COLS * C * 0.3, y + 6, COLS * C * 0.6, y - 6, COLS * C, y + 3); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(110,70,30,.28)';
+    for (let c = 1; c < COLS; c++) for (let r = 1; r < ROWS; r++) { ctx.beginPath(); ctx.arc(c * C, r * C, 2.6, 0, Math.PI * 2); ctx.fill(); }
+    // stacking target
+    for (const [c, r] of stackCells()) {
+      ctx.setLineDash([6, 5]); ctx.strokeStyle = '#ff5a5f'; ctx.lineWidth = 2.5;
+      roundRect(ctx, c * C + 4, r * C + 4, C - 8, C - 8, 8); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255,90,95,.7)'; ctx.font = `bold 13px "M PLUS Rounded 1c", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('つむ', c * C + C / 2, r * C + C / 2);
+    }
+    // walls
+    for (const [c, r] of stage.walls || []) {
+      ctx.fillStyle = '#8d93a8'; roundRect(ctx, c * C + 1, r * C + 3, C - 2, C - 3, 8); ctx.fill();
+      ctx.fillStyle = '#b4b9cb'; roundRect(ctx, c * C + 1, r * C + 1, C - 2, C - 6, 8); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.35)'; roundRect(ctx, c * C + 8, r * C + 6, C - 16, 5, 3); ctx.fill();
+    }
+    // start
+    const s = stage.start;
+    ctx.fillStyle = '#ff5a5f';
+    roundRect(ctx, s.c * C + 4, s.r * C + 2, C - 8, C * 0.56, 10); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = `bold 12px "M PLUS Rounded 1c", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('スタート', s.c * C + C / 2, s.r * C + C * 0.3);
+    rail(ctx, s.c * C + (s.dir > 0 ? 0.02 : 0.98) * C, s.r * C + 0.62 * C, s.c * C + (s.dir > 0 ? 0.98 : 0.02) * C, s.r * C + 0.8 * C, '#ff5a5f');
+    // goal cup + flag
+    const gl = stage.goal, gx = gl.c * C, gy = gl.r * C;
+    ctx.fillStyle = 'rgba(41,196,138,.25)'; roundRect(ctx, gx + 0.1 * C, gy + 0.3 * C, 0.8 * C, 0.66 * C, 6); ctx.fill();
+    rail(ctx, gx + 0.1 * C, gy + 0.3 * C, gx + 0.1 * C, gy + 0.96 * C, '#29c48a');
+    rail(ctx, gx + 0.9 * C, gy + 0.3 * C, gx + 0.9 * C, gy + 0.96 * C, '#29c48a');
+    rail(ctx, gx + 0.1 * C, gy + 0.94 * C, gx + 0.9 * C, gy + 0.94 * C, '#29c48a');
+    ctx.strokeStyle = '#2d2a4a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(gx + 0.9 * C, gy + 0.3 * C); ctx.lineTo(gx + 0.9 * C, gy - 0.05 * C); ctx.stroke();
+    ctx.fillStyle = '#ffc531'; ctx.beginPath(); ctx.moveTo(gx + 0.9 * C, gy - 0.05 * C); ctx.lineTo(gx + 0.9 * C - 26, gy + 0.05 * C); ctx.lineTo(gx + 0.9 * C, gy + 0.15 * C); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2d2a4a'; ctx.font = `bold 11px "M PLUS Rounded 1c", sans-serif`;
+    ctx.fillText('ゴール', gx + C / 2, gy + 0.66 * C);
+    // stars
+    const got = sim ? sim.result.stars : new Set();
+    (stage.stars || []).forEach(([x, y], i) => {
+      if (got.has(i)) return;
+      ctx.fillStyle = '#ffd84a'; ctx.strokeStyle = '#d99a1a'; ctx.lineWidth = 2;
+      drawStar(ctx, x * C, y * C, 12 + Math.sin(tNow * 4 + i) * 1.5, tNow * 0.8);
+      ctx.fill(); ctx.stroke();
+    });
+    // bells
+    (stage.bells || []).forEach(([c, r], i) => {
+      const sw = (bellSwing[i] || 0) * Math.sin(tNow * 18) * 0.5;
+      const rung = sim && sim.result.bells.has(i);
+      ctx.save(); ctx.translate((c + 0.5) * C, r * C + 4); ctx.rotate(sw);
+      ctx.strokeStyle = '#7a5a20'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 6); ctx.stroke();
+      ctx.fillStyle = rung ? '#ffd84a' : '#e8b93a';
+      ctx.beginPath(); ctx.moveTo(-14, 34); ctx.quadraticCurveTo(-14, 6, 0, 6); ctx.quadraticCurveTo(14, 6, 14, 34); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#b8861f'; ctx.beginPath(); ctx.arc(0, 36, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    });
+    // parts
+    let bi = 0;
+    placed.forEach((p, i) => {
+      const dyn = sim ? sim.dynamics.find(d => d.part === p) : null;
+      drawPart(ctx, p, dyn ? dyn.body : null, p.type === 'block' ? bi++ : i);
+      if (i === selIdx) {
+        const d = K.PARTS[p.type];
+        ctx.setLineDash([6, 4]); ctx.strokeStyle = '#3aa0ff'; ctx.lineWidth = 3;
+        roundRect(ctx, p.c * C + 2, p.r * C + 2, d.w * C - 4, d.h * C - 4, 8); ctx.stroke(); ctx.setLineDash([]);
+      }
+    });
+    // ghost of the part in hand
+    if (hold && hover) {
+      const d = K.PARTS[hold];
+      const p = fitPart({ type: hold, c: hover.c, r: hover.r, variant: d.variants[0] });
+      const bad = whyNot(p, -1);
+      ctx.globalAlpha = 0.5;
+      drawPart(ctx, p, null, 0);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = bad ? '#ff5a5f' : '#29c48a'; ctx.lineWidth = 3;
+      roundRect(ctx, p.c * C + 2, p.r * C + 2, d.w * C - 4, d.h * C - 4, 8); ctx.stroke();
+    }
+    // marbles
+    if (sim) for (const m of sim.marbles) {
+      const { x, y } = m.position, col = m.plugin.color;
+      ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(x + 2, y + K.R - 1, K.R * 0.9, 3, 0, 0, Math.PI * 2); ctx.fill();
+      const rg = ctx.createRadialGradient(x - 3, y - 4, 1, x, y, K.R);
+      rg.addColorStop(0, '#ffffff'); rg.addColorStop(0.25, col); rg.addColorStop(1, shade(col, -70));
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(x, y, K.R, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, K.R - 3, m.angle, m.angle + 1.2); ctx.stroke();
+    }
+    // particles
+    for (const q of particles) {
+      ctx.globalAlpha = Math.max(0, q.life);
+      ctx.fillStyle = q.color;
+      ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot); ctx.fillRect(-q.size / 2, -q.size / 2, q.size, q.size * 0.6); ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function fitPart(p) {
+    const d = K.PARTS[p.type];
+    return Object.assign({}, p, { c: Math.max(0, Math.min(COLS - d.w, p.c)), r: Math.max(0, Math.min(ROWS - d.h, p.r)) });
+  }
+
+  // ---------- input ----------
+  function cellAt(e) {
+    const rect = cv.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width * LW - PAD, y = (e.clientY - rect.top) / rect.height * LH - PAD;
+    const c = Math.floor(x / C), r = Math.floor(y / C);
+    return c >= 0 && c < COLS && r >= 0 && r < ROWS ? { c, r } : null;
+  }
+  cv.addEventListener('pointermove', e => { hover = cellAt(e); });
+  cv.addEventListener('pointerleave', () => { hover = null; });
+  cv.addEventListener('click', e => {
+    au();
+    const cell = cellAt(e);
+    if (!cell) { selIdx = -1; $('pop').hidden = true; return; }
+    if (hold) {
+      const d = K.PARTS[hold];
+      const p = fitPart({ type: hold, c: cell.c, r: cell.r, variant: d.variants[0] });
+      const bad = whyNot(p, -1);
+      if (bad) { sfx.nope(); toast(bad); return; }
+      placed.push(p);
+      sfx.place();
+      if (left(hold) <= 0) hold = null;
+      afterEdit();
+      return;
+    }
+    const i = partAt(cell.c, cell.r);
+    if (i >= 0) { selIdx = i; showPop(); } else { selIdx = -1; $('pop').hidden = true; }
+  });
+  function showPop() {
+    const p = placed[selIdx], d = K.PARTS[p.type];
+    const rect = cv.getBoundingClientRect(), box = $('boardbox').getBoundingClientRect();
+    const sx = rect.width / LW;
+    const pop = $('pop');
+    $('popTurn').hidden = d.variants.length < 2;
+    pop.hidden = false;
+    const x = (PAD + (p.c + d.w / 2) * C) * sx + rect.left - box.left - pop.offsetWidth / 2;
+    const y = (PAD + p.r * C) * sx + rect.top - box.top - pop.offsetHeight - 6;
+    pop.style.left = `${Math.max(0, Math.min(box.width - pop.offsetWidth, x))}px`;
+    pop.style.top = `${Math.max(0, y)}px`;
+  }
+  $('popTurn').addEventListener('click', () => {
+    const p = placed[selIdx]; if (!p) return;
+    const vs = K.PARTS[p.type].variants;
+    p.variant = vs[(vs.indexOf(p.variant) + 1) % vs.length];
+    sfx.turn();
+    afterEdit(true);
+  });
+  $('popRemove').addEventListener('click', () => {
+    if (selIdx < 0) return;
+    const p = placed[selIdx];
+    placed.splice(selIdx, 1);
+    // blocks resting on a removed block come back too
+    if (p.type === 'block') placed = placed.filter(q => !(q.type === 'block' && q.c === p.c && q.r < p.r));
+    selIdx = -1;
+    $('pop').hidden = true;
+    sfx.remove();
+    afterEdit();
+  });
+  function afterEdit(keepSel) {
+    if (!keepSel) { selIdx = -1; $('pop').hidden = true; }
+    cleared = false;
+    marbleCount = 0;
+    saveLayout();
+    rebuild();
+    renderTray();
+    if (keepSel && selIdx >= 0) showPop();
+  }
+  $('dropBtn').addEventListener('click', () => {
+    au();
+    if (!sim) rebuild();
+    if (sim.marbles.length >= 6) { toast('ビー玉は6こまで。リセットしてね'); return; }
+    sim.release(MARBLE_COLORS[marbleCount++ % MARBLE_COLORS.length]);
+    sfx.drop();
+  });
+  $('resetBtn').addEventListener('click', () => { marbleCount = 0; cleared = false; rebuild(); });
+  let clearArmed = 0;
+  $('clearBtn').addEventListener('click', () => {
+    if (performance.now() - clearArmed < 2500) {
+      placed = []; clearArmed = 0; $('clearBtn').classList.remove('armed'); $('clearBtn').textContent = 'ぜんぶもどす';
+      afterEdit(); return;
+    }
+    clearArmed = performance.now();
+    $('clearBtn').classList.add('armed'); $('clearBtn').textContent = 'もう一回おす';
+    setTimeout(() => { if (performance.now() - clearArmed >= 2400) { $('clearBtn').classList.remove('armed'); $('clearBtn').textContent = 'ぜんぶもどす'; } }, 2500);
+  });
+  $('hintBtn').addEventListener('click', () => {
+    if (stage.free) return;
+    placed = stage.solution.map(p => Object.assign({}, p));
+    hintUsed = true;
+    afterEdit();
+    toast('おてほんをならべたよ。▶ビー玉をながすでためしてみよう');
+  });
+  $('menuBtn').addEventListener('click', openMenu);
+  $('nextBtn').addEventListener('click', () => openStage(Math.min(STAGES.length - 1, stageIdx + 1)));
+  $('stayBtn').addEventListener('click', () => { $('clearOv').hidden = true; });
+  $('soundBtn').addEventListener('click', () => {
+    soundOn = !soundOn;
+    try { localStorage.setItem('marble-sound', soundOn ? 'on' : 'off'); } catch (e) {}
+    $('soundBtn').textContent = soundOn ? '音：ON' : '音：OFF';
+  });
+  $('soundBtn').textContent = soundOn ? '音：ON' : '音：OFF';
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { $('menu').hidden = true; $('clearOv').hidden = true; hold = null; selIdx = -1; $('pop').hidden = true; renderTray(); }
+  });
+  let toastT = 0;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toastT);
+    toastT = setTimeout(() => { t.hidden = true; }, 2200);
+  }
+
+  // ---------- loop ----------
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = cv.clientWidth || LW;
+    scale = w / LW;
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(w * LH / LW * dpr);
+    cv.style.height = `${w * LH / LW}px`;
+  }
+  window.addEventListener('resize', () => { resize(); if (selIdx >= 0) showPop(); });
+  let last = 0, acc = 0;
+  function frame(ts) {
+    const dt = Math.min(50, ts - last || 16.7);
+    last = ts;
+    tNow += dt / 1000;
+    if (sim) {
+      acc += dt;
+      while (acc >= 1000 / 60) { sim.step(1000 / 60); acc -= 1000 / 60; }
+      // let finished marbles rest in the cup for a moment, then clear them away
+      for (const m of [...sim.marbles]) if (m.plugin.done && (m.plugin.gone = (m.plugin.gone || 0) + dt) > (m.plugin.lost ? 600 : 2500)) sim.removeMarble(m);
+    }
+    for (const k of Object.keys(bellSwing)) bellSwing[k] = Math.max(0, bellSwing[k] - dt / 1200);
+    for (const q of particles) { q.x += q.vx; q.y += q.vy; q.vy += 0.15; q.rot += 0.2; q.life -= dt / 1400; }
+    particles = particles.filter(q => q.life > 0);
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- boot ----------
+  function boot(data) {
+    resize();
+    let start = 0;
+    while (start < STAGES.length - 1 && best[start] > 0) start++;
+    if (data && typeof data.stage === 'number') {
+      openStage(data.stage);
+      if (Array.isArray(data.placed)) { placed = data.placed; afterEdit(); }
+    } else {
+      openStage(start);
+      if (start === 0 && !Object.keys(best).length) openMenu();
+    }
+    requestAnimationFrame(ts => { last = ts; requestAnimationFrame(frame); });
+  }
+  if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => ({ stage: stageIdx, placed }));
+  if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(boot);
+  else boot((window.claude && window.claude.hot && window.claude.hot.data) || null);
+})();
+
+</script>
+</body>
+</html>
